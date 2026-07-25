@@ -1,0 +1,48 @@
+{
+  "name": "motor-admin-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "npm@11.17.0",
+  "engines": {
+    "node": ">=26.4.0",
+    "npm": ">=11.17.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "lint": "eslint . --max-warnings=0",
+    "test": "vitest",
+    "format": "prettier . --check",
+    "format:check": "prettier . --check",
+    "format:write": "prettier . --write",
+    "quality": "npm run format:check && npm run lint && npm test -- --run && npm run build"
+  },
+  "dependencies": {
+    "@ctrl/tinycolor": "4.2.0",
+    "@element-plus/icons-vue": "2.3.2",
+    "axios": "1.18.1",
+    "cropperjs": "2.1.1",
+    "dayjs": "1.11.21",
+    "echarts": "6.1.0",
+    "element-plus": "2.14.2",
+    "nprogress": "0.2.0",
+    "pinia": "3.0.4",
+    "qrcode": "1.5.4",
+    "sortablejs": "1.15.7",
+    "vite": "8.1.0",
+    "vue": "3.5.39",
+    "vue-router": "5.1.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.0.7",
+    "@vue/test-utils": "2.4.11",
+    "eslint": "10.5.0",
+    "eslint-config-prettier": "10.1.8",
+    "eslint-plugin-vue": "10.9.2",
+    "jsdom": "29.1.1",
+    "prettier": "3.8.4",
+    "vitest": "4.1.9"
+  }
+}
