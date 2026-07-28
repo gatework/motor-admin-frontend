@@ -1,21 +1,16 @@
 import BasicLayout from '@/layouts/BasicLayout.vue'
+import { applicationRoutes } from '@/router/navigation'
 
 export const publicPaths = [
   '/login',
-  '/setup',
   '/register',
+  '/confirm-account',
+  '/accept-invitation',
   '/forgot-password',
-  '/reset-password',
-  '/invite'
+  '/reset-password'
 ]
 
 export const staticRoutes = [
-  {
-    path: '/setup',
-    name: 'Setup',
-    component: () => import('@/views/setup/index.vue'),
-    meta: { title: '初始化', hideInTab: true, public: true }
-  },
   {
     path: '/login',
     name: 'Login',
@@ -27,6 +22,18 @@ export const staticRoutes = [
     name: 'Register',
     component: () => import('@/views/auth/register.vue'),
     meta: { title: '注册账号', hideInTab: true, public: true }
+  },
+  {
+    path: '/confirm-account',
+    name: 'ConfirmAccount',
+    component: () => import('@/views/auth/confirm-account.vue'),
+    meta: { title: '确认邮箱', hideInTab: true, public: true }
+  },
+  {
+    path: '/accept-invitation',
+    name: 'AcceptInvitation',
+    component: () => import('@/views/auth/accept-invitation.vue'),
+    meta: { title: '接受邀请', hideInTab: true, public: true }
   },
   {
     path: '/forgot-password',
@@ -41,17 +48,12 @@ export const staticRoutes = [
     meta: { title: '重置密码', hideInTab: true, public: true }
   },
   {
-    path: '/invite',
-    name: 'AcceptInvitation',
-    component: () => import('@/views/auth/invite.vue'),
-    meta: { title: '接受邀请', hideInTab: true, public: true }
-  },
-  {
     path: '/',
     name: 'Root',
     component: BasicLayout,
     redirect: '/dashboard',
     children: [
+      ...applicationRoutes,
       {
         path: '/account/:section?',
         name: 'AccountPage',
@@ -62,6 +64,16 @@ export const staticRoutes = [
           hideInMenu: true,
           keepAlive: false
         }
+      },
+      {
+        path: '/external/iframe/:menuKey',
+        name: 'ExternalIframePage',
+        component: () => import('@/views/external/iframe.vue'),
+        meta: {
+          title: '内嵌页面',
+          hideInMenu: true,
+          iframeMenu: true
+        }
       }
     ]
   },
@@ -70,12 +82,13 @@ export const staticRoutes = [
     name: 'Forbidden',
     component: () => import('@/views/error/Forbidden.vue'),
     meta: { title: '没有权限', hideInTab: true }
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'NotFound',
+    component: () => import('@/views/error/NotFound.vue'),
+    meta: { title: '页面不存在', hideInTab: true }
   }
 ]
 
-export const notFoundRoute = {
-  path: '/:pathMatch(.*)*',
-  name: 'NotFound',
-  component: () => import('@/views/error/NotFound.vue'),
-  meta: { title: '页面不存在', hideInTab: true }
-}
+export const notFoundRoute = staticRoutes.at(-1)

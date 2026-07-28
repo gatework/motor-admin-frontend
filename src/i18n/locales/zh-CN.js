@@ -14,6 +14,14 @@ export default {
     english: 'English',
     noData: '暂无数据'
   },
+  session: {
+    expiringTitle: '会话即将到期',
+    expiringMessage: '当前会话将在约 {minutes} 分钟后到期，是否继续登录？',
+    continue: '继续登录',
+    signOutLater: '暂不续期',
+    refreshed: '会话已续期',
+    missingRefreshedToken: '服务端未返回新的会话令牌'
+  },
   routes: {
     systemMonitor: '运行监控',
     requestLogs: '请求日志',

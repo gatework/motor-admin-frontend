@@ -1,34 +1,21 @@
 <script setup>
-import { ElMessage } from 'element-plus'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 
 import { getSecurityPolicy, requestPasswordReset } from '@/api/auth'
 import PublicAccountShell from '@/components/auth/PublicAccountShell.vue'
-import PublicCaptchaField from '@/components/auth/PublicCaptchaField.vue'
 
 const formRef = ref()
-const captchaRef = ref()
 const loading = ref(false)
 const policyLoading = ref(true)
 const enabled = ref(false)
 const submitted = ref(false)
-const captcha = ref({})
 const form = reactive({ email: '' })
-const emailValid = computed(() => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email))
 
 async function submit() {
   await formRef.value.validate()
-  if (!captcha.value.token || !captcha.value.code) {
-    await captchaRef.value?.refresh()
-    return ElMessage.warning('请完成图形验证码')
-  }
   loading.value = true
   try {
-    await requestPasswordReset({
-      email: form.email,
-      captchaToken: captcha.value.token,
-      captchaCode: captcha.value.code
-    })
+    await requestPasswordReset({ email: form.email })
     submitted.value = true
   } finally {
     loading.value = false
@@ -46,7 +33,11 @@ onMounted(async () => {
 </script>
 
 <template>
-  <PublicAccountShell title="找回密码" description="系统会向已验证邮箱发送一次性重置链接">
+  <PublicAccountShell
+    title="找回你的账号"
+    description="输入注册邮箱，我们会通过 Devise 发送有时效、仅可使用一次的密码重置链接。"
+    eyebrow="ACCOUNT RECOVERY"
+  >
     <el-skeleton v-if="policyLoading" animated :rows="4" />
     <el-result
       v-else-if="!enabled"
@@ -61,21 +52,18 @@ onMounted(async () => {
       sub-title="如果邮箱对应有效账号，重置邮件会很快送达"
     />
     <el-form v-else ref="formRef" :model="form" label-position="top" @keyup.enter="submit">
+      <el-alert
+        title="为保护账号安全，无论邮箱是否存在，接口都会返回相同结果。"
+        type="info"
+        :closable="false"
+        show-icon
+      />
       <el-form-item
         label="账号邮箱"
         prop="email"
         :rules="[{ required: true, type: 'email', message: '请输入有效邮箱', trigger: 'blur' }]"
       >
-        <el-input v-model="form.email" autocomplete="email" />
-      </el-form-item>
-      <el-form-item label="图形验证码">
-        <PublicCaptchaField
-          ref="captchaRef"
-          v-model="captcha"
-          purpose="password_reset"
-          :subject="form.email"
-          :disabled="loading || !emailValid"
-        />
+        <el-input v-model="form.email" autocomplete="email" placeholder="name@example.com" />
       </el-form-item>
       <el-button
         type="primary"
@@ -86,11 +74,17 @@ onMounted(async () => {
         >发送重置邮件</el-button
       >
     </el-form>
+    <template #footer> 想起密码了？<router-link to="/login">返回登录</router-link> </template>
   </PublicAccountShell>
 </template>
 
 <style scoped>
 .public-form__submit {
   width: 100%;
+  min-height: 46px;
+}
+
+:deep(.el-alert) {
+  margin-bottom: 22px;
 }
 </style>

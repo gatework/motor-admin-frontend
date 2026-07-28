@@ -25,6 +25,7 @@ const dataScopeVisible = ref(false)
 const selectedRole = ref(null)
 const permissionOptions = ref({})
 const departmentTree = ref([])
+const allowedDataScopes = ref([])
 
 const crud = useCrud({
   listApi: listRoles,
@@ -132,7 +133,9 @@ async function openPermissionAssignment(row) {
 }
 
 async function openDataScope(row) {
-  departmentTree.value = await getRoleDataScopeOptions(row.id)
+  const options = await getRoleDataScopeOptions(row.id)
+  departmentTree.value = options.departments || []
+  allowedDataScopes.value = options.dataScopes || []
   selectedRole.value = row
   dataScopeVisible.value = true
 }
@@ -194,6 +197,7 @@ onMounted(crud.loadData)
     v-model="dataScopeVisible"
     :role="selectedRole"
     :department-tree="departmentTree"
+    :data-scopes="allowedDataScopes"
     @saved="crud.reload"
   />
 </template>

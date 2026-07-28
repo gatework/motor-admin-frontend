@@ -6,15 +6,15 @@ import HeaderBar from '@/layouts/components/HeaderBar.vue'
 import MultiTabs from '@/layouts/components/MultiTabs.vue'
 import SidebarMenu from '@/layouts/components/SidebarMenu.vue'
 import { appSettings } from '@/settings'
-import { useAppStore } from '@/stores/app'
 import { useAccessStore } from '@/stores/access'
+import { useAppStore } from '@/stores/app'
 import { useSettingsStore } from '@/stores/settings'
 import { useTabsStore } from '@/stores/tabs'
 import { filterMenuNodes, findNodePath, nodeNavigationPath } from '@/utils/tree'
 
 const route = useRoute()
-const app = useAppStore()
 const access = useAccessStore()
+const app = useAppStore()
 const settings = useSettingsStore()
 const tabs = useTabsStore()
 const routeError = ref(null)

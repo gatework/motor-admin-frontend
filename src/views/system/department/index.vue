@@ -15,17 +15,17 @@ import CrudDrawer from '@/components/crud/CrudDrawer.vue'
 import CrudForm from '@/components/crud/CrudForm.vue'
 import IconRenderer from '@/components/common/IconRenderer.vue'
 import { useCrud } from '@/composables/useCrud'
-import { formatDateTime, statusTagType } from '@/utils/format'
 import { useUserStore } from '@/stores/user'
+import { formatDateTime, statusTagType } from '@/utils/format'
 import { findNodePath } from '@/utils/tree'
 
 defineOptions({ name: 'SystemDepartmentPage' })
 
 const formRef = ref()
+const user = useUserStore()
 const drawerVisible = ref(false)
 const saving = ref(false)
 const originalSnapshot = ref('')
-const user = useUserStore()
 
 const crud = useCrud({
   listApi: listDepartments,
@@ -44,7 +44,7 @@ const form = reactive({
 })
 
 const isEdit = computed(() => Boolean(form.id))
-const canCreateRoot = computed(() => user.activeRole?.dataScope === 'all')
+const canCreateRoot = computed(() => user.profile?.roles?.includes('super_admin'))
 const drawerTitle = computed(() => (isEdit.value ? '编辑部门基础信息' : '新增部门'))
 const isDirty = computed(() => JSON.stringify(payloadForSnapshot()) !== originalSnapshot.value)
 const flatDepartments = computed(() => flattenDepartments(crud.table.items))

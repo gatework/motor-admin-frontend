@@ -10,7 +10,8 @@ import { DATA_SCOPE_OPTIONS, normalizedIds } from '@/views/system/role/roleDomai
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
   role: { type: Object, default: null },
-  departmentTree: { type: Array, default: () => [] }
+  departmentTree: { type: Array, default: () => [] },
+  dataScopes: { type: Array, default: () => [] }
 })
 
 const emit = defineEmits(['update:modelValue', 'saved'])
@@ -24,6 +25,11 @@ const visible = computed({
   set: (value) => emit('update:modelValue', value)
 })
 const title = computed(() => (props.role?.name ? `数据范围 - ${props.role.name}` : '数据范围'))
+const dataScopeOptions = computed(() => {
+  if (!props.dataScopes.length) return DATA_SCOPE_OPTIONS
+  const allowed = new Set(props.dataScopes)
+  return DATA_SCOPE_OPTIONS.filter((option) => allowed.has(option.value))
+})
 const selectedDepartmentIds = computed(() =>
   form.dataScope === 'custom_departments' ? normalizedIds(form.departmentIds) : []
 )
@@ -124,7 +130,7 @@ watch(
       <el-form-item label="数据范围" prop="dataScope">
         <el-select v-model="form.dataScope">
           <el-option
-            v-for="item in DATA_SCOPE_OPTIONS"
+            v-for="item in dataScopeOptions"
             :key="item.value"
             :label="item.label"
             :value="item.value"

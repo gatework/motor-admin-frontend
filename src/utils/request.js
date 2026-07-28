@@ -1,12 +1,9 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
 
+import { observeAuthorizationRevision } from '@/services/authorizationSync'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
-import {
-  accessControlCoordinator,
-  responseAccessRevision
-} from '@/services/accessControlCoordinator'
 
 const request = axios.create({
   baseURL: '/api/v1',
@@ -14,12 +11,8 @@ const request = axios.create({
   withCredentials: true
 })
 
-let refreshPromise = null
-export const accessControlRevision = responseAccessRevision
-
 export function retryAfterSeconds(response) {
   const value = response?.headers?.['retry-after']
-  if (value === undefined || value === null || value === '') return null
   const seconds = Number(value)
   return Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : null
 }
@@ -42,15 +35,7 @@ export function errorMessage(payload, fallback = '请求失败', retryAfter = nu
   return `${payload.message || fallback}${retry}${trace}`
 }
 
-async function redirectToLogin() {
-  await accessControlCoordinator.redirectToLogin()
-}
-
-async function refreshAccessControl(response = null, { force = false } = {}) {
-  await accessControlCoordinator.observe(response, { force })
-}
-
-request.interceptors.request.use(async (config) => {
+request.interceptors.request.use((config) => {
   const auth = useAuthStore()
   config.headers ||= {}
   if (auth.accessToken && !config.skipAuthorization) {
@@ -62,69 +47,33 @@ request.interceptors.request.use(async (config) => {
 
 request.interceptors.response.use(
   (response) => {
-    refreshAccessControl(response).catch((error) => {
-      console.error('[access-control] context refresh failed', error)
-    })
+    const authorization = response.headers?.authorization
+    if (authorization?.startsWith('Bearer ')) {
+      useAuthStore().setAccessToken(authorization.slice(7))
+    }
+    if (!response.config.url?.endsWith('/auth/context')) {
+      observeAuthorizationRevision(response.headers?.['x-authorization-revision'])
+    }
     if (response.config.rawResponse) return response
+
     const payload = response.data
     if (!payload || payload.code === undefined) return payload
-    if (payload.code !== 0) {
-      const message = errorMessage(payload)
-      ElMessage.error(message)
-      return Promise.reject(payload)
-    }
+    if (payload.code !== 0) return Promise.reject(payload)
     return payload.data
   },
   async (error) => {
     const response = error.response
-    const config = error.config || {}
-    const auth = useAuthStore()
-
-    if (axios.isCancel(error) || error.code === 'ERR_CANCELED') {
-      return Promise.reject(error)
-    }
-
-    const challengedEndpointKey = response?.headers?.['x-security-grant-purpose']
-    if (response?.status === 403 && challengedEndpointKey && !config.__securityGrantRetry) {
-      config.__securityGrantRetry = true
-      try {
-        const { useSecurityGrant } = await import('@/composables/useSecurityGrant')
-        config.headers ||= {}
-        config.headers['X-Security-Grant'] =
-          await useSecurityGrant().requestGrant(challengedEndpointKey)
-        return request(config)
-      } catch {
-        return Promise.reject(error)
-      }
-    }
-
-    if (
-      response?.status === 401 &&
-      auth.accessToken &&
-      !config.__isRetry &&
-      !config.skipAuthRefresh
-    ) {
-      config.__isRetry = true
-      try {
-        refreshPromise ||= auth.refreshAccessToken().finally(() => {
-          refreshPromise = null
-        })
-        await refreshPromise
-        config.headers ||= {}
-        config.headers.Authorization = `Bearer ${auth.accessToken}`
-        return request(config)
-      } catch {
-        await redirectToLogin()
-        return Promise.reject(error)
-      }
-    }
+    if (axios.isCancel(error) || error.code === 'ERR_CANCELED') return Promise.reject(error)
 
     if (response?.status === 401) {
-      await redirectToLogin()
+      useAuthStore().clearAuth()
+      if (window.location.pathname !== '/login') {
+        const redirect = `${window.location.pathname}${window.location.search}${window.location.hash}`
+        window.location.assign(
+          `/login?reason=session_ended&redirect=${encodeURIComponent(redirect)}`
+        )
+      }
     } else if (response?.status === 403) {
-      await refreshAccessControl(response).catch((refreshError) => {
-        console.error('[access-control] forbidden refresh failed', refreshError)
-      })
       ElMessage.error(errorMessage(response.data, '没有权限执行该操作'))
     } else if (response?.status === 429) {
       ElMessage.error(errorMessage(response.data, '请求过于频繁', retryAfterSeconds(response)))

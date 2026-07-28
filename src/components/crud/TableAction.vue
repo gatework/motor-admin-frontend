@@ -50,9 +50,7 @@ function isDanger(action) {
   return Boolean(valueOf(action.danger, props.row))
 }
 
-const visibleActions = computed(() =>
-  props.actions.filter((action) => decisionFor(action).visible)
-)
+const visibleActions = computed(() => props.actions.filter((action) => decisionFor(action).visible))
 
 const primaryActions = computed(() => visibleActions.value.slice(0, props.maxVisible))
 const moreActions = computed(() => visibleActions.value.slice(props.maxVisible))

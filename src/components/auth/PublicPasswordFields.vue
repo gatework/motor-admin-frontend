@@ -11,21 +11,11 @@ const confirmation = defineModel('confirmation', { type: String, default: '' })
 
 <template>
   <el-form-item :label="passwordLabel" prop="password">
-    <el-input
-      v-model="password"
-      type="password"
-      show-password
-      autocomplete="new-password"
-    />
+    <el-input v-model="password" type="password" show-password autocomplete="new-password" />
     <small v-if="hint" class="public-password-fields__hint">{{ hint }}</small>
   </el-form-item>
   <el-form-item :label="confirmationLabel" prop="passwordConfirmation">
-    <el-input
-      v-model="confirmation"
-      type="password"
-      show-password
-      autocomplete="new-password"
-    />
+    <el-input v-model="confirmation" type="password" show-password autocomplete="new-password" />
   </el-form-item>
 </template>
 

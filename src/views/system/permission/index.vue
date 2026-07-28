@@ -19,7 +19,6 @@ import { useCrud } from '@/composables/useCrud'
 import { useOperationAccess } from '@/composables/useOperationAccess'
 import { iconNames } from '@/icons'
 import { componentMap } from '@/router/componentMap'
-import { refreshSessionRoutes } from '@/router'
 import { statusTagType } from '@/utils/format'
 import { findNodePath } from '@/utils/tree'
 
@@ -34,16 +33,10 @@ let menuSortable = null
 
 const crud = useCrud({
   listApi: listPermissions,
-  deleteApi: deletePermissionAndRefresh,
+  deleteApi: deletePermission,
   defaultQuery: { keyword: '', type: '', status: '' },
   pagination: false
 })
-
-async function deletePermissionAndRefresh(id) {
-  const result = await deletePermission(id)
-  await refreshSessionRoutes()
-  return result
-}
 
 const form = reactive({
   id: null,
@@ -73,9 +66,7 @@ const typeOptions = [
   { label: '外链', value: 'link' },
   { label: '内嵌页面', value: 'iframe' }
 ]
-const creatableTypes = typeOptions.filter((item) =>
-  ['catalog', 'link', 'iframe'].includes(item.value)
-)
+const creatableTypes = typeOptions
 
 const componentKeys = Object.keys(componentMap).filter((key) => key !== 'account/index')
 const iconOptions = iconNames
@@ -84,7 +75,7 @@ const isEditing = computed(() => Boolean(form.id))
 const drawerTitle = computed(() => (form.id ? '编辑权限与菜单节点' : '新增权限与菜单节点'))
 const isDirty = computed(() => JSON.stringify(payloadForSnapshot()) !== originalSnapshot.value)
 const parentOptions = computed(() => {
-  const selectableType = 'catalog'
+  const selectableType = form.type === 'action' ? 'page' : 'catalog'
   let nodes = crud.table.items
   if (!form.id) return filterParentNodes(nodes, selectableType)
   const current = findNodePath(crud.table.items, (node) => node.id === form.id).at(-1)
@@ -156,7 +147,6 @@ async function handleMenuReorder(event) {
   await reorderPermissions(
     siblings.map((node, index) => ({ id: node.id, sortOrder: (index + 1) * 10 }))
   )
-  await refreshSessionRoutes()
   await crud.reload()
   ElMessage.success('菜单顺序已更新')
 }
@@ -209,7 +199,7 @@ const rowActions = [
     label: '新增下级',
     operation: 'create_navigation',
     icon: 'Plus',
-    visible: (row) => row.type === 'catalog',
+    visible: (row) => ['catalog', 'page'].includes(row.type),
     onClick: openCreateChild
   },
   {
@@ -217,7 +207,6 @@ const rowActions = [
     label: '编辑',
     operation: 'update_navigation',
     icon: 'EditPen',
-    visible: (row) => row.type !== 'action',
     onClick: openEdit
   },
   {
@@ -225,7 +214,6 @@ const rowActions = [
     label: '切换状态',
     operation: 'change_navigation_status',
     icon: 'SwitchButton',
-    visible: (row) => row.type !== 'action',
     confirm: (row) => `确定将节点 ${row.name} ${row.status === 'enabled' ? '禁用' : '启用'}？`,
     onClick: toggleStatus
   },
@@ -235,19 +223,27 @@ const rowActions = [
     operation: 'delete_navigation',
     icon: 'Delete',
     danger: true,
-    visible: (row) => row.type !== 'action',
     confirm: (row) => `确定删除节点 ${row.name}？`,
     onClick: (row) => crud.removeRow(row)
   }
 ]
 
 const rules = {
+  parentId: [
+    {
+      validator: (_rule, value, callback) => {
+        if (form.type === 'action' && !value) callback(new Error('业务操作必须选择页面节点'))
+        else callback()
+      },
+      trigger: 'change'
+    }
+  ],
   name: [{ required: true, message: '请输入名称', trigger: 'blur' }],
   key: [
     { required: true, message: '请输入节点 Key', trigger: 'blur' },
     {
-      pattern: /^[a-z][a-z0-9_]*(?::[a-z][a-z0-9_]*)*$/,
-      message: '节点 Key 使用小写字母、数字、下划线，并以冒号分段'
+      pattern: /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*$/,
+      message: '节点 Key 使用小写字母、数字、下划线，并以英文句点分段'
     }
   ],
   type: [{ required: true, message: '请选择节点类型', trigger: 'change' }],
@@ -390,6 +386,13 @@ function sanitizeByType(type) {
   }
 }
 
+function handleTypeChange(type) {
+  sanitizeByType(type)
+  const parent = flattenNodes(crud.table.items).find((node) => node.id === form.parentId)
+  const expectedParentType = type === 'action' ? 'page' : 'catalog'
+  if (parent && parent.type !== expectedParentType) form.parentId = null
+}
+
 function openCreate() {
   resetForm()
   drawerVisible.value = true
@@ -397,6 +400,8 @@ function openCreate() {
 
 function openCreateChild(parent) {
   resetForm({}, parent)
+  if (parent.type === 'page') form.type = 'action'
+  originalSnapshot.value = JSON.stringify(payloadForSnapshot())
   drawerVisible.value = true
 }
 
@@ -434,7 +439,6 @@ async function save() {
     sanitizePayload(payload)
     if (form.id) await updatePermission(form.id, payload)
     else await createPermission(payload)
-    await refreshSessionRoutes()
     ElMessage.success('保存成功')
     drawerVisible.value = false
     await crud.reload()
@@ -462,7 +466,6 @@ function sanitizePayload(payload) {
 
 async function toggleStatus(row) {
   await updatePermissionStatus(row.id, row.status === 'enabled' ? 'disabled' : 'enabled')
-  await refreshSessionRoutes()
   await crud.reload()
 }
 
@@ -550,12 +553,12 @@ onBeforeUnmount(() => menuSortable?.destroy())
         @submit="save"
       >
         <CrudForm ref="formRef" :model="form" :rules="rules" label-width="108px" :columns="2">
-          <el-form-item label="上级节点">
+          <el-form-item label="上级节点" prop="parentId">
             <el-tree-select
               v-model="form.parentId"
               :data="parentOptions"
               check-strictly
-              clearable
+              :clearable="form.type !== 'action'"
               :props="{ label: 'name', value: 'id' }"
               :disabled="form.builtin"
             />
@@ -567,7 +570,7 @@ onBeforeUnmount(() => menuSortable?.destroy())
             <el-input v-model="form.key" :disabled="form.builtin" />
           </el-form-item>
           <el-form-item label="节点类型" prop="type">
-            <el-select v-model="form.type" :disabled="form.builtin" @change="sanitizeByType">
+            <el-select v-model="form.type" :disabled="form.builtin" @change="handleTypeChange">
               <el-option
                 v-for="item in isEditing ? typeOptions : creatableTypes"
                 :key="item.value"

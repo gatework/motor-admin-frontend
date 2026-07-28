@@ -98,13 +98,14 @@ const authorizedRowActions = computed(() =>
     if (typeof action.operation !== 'function') {
       return operationAccess.can(action.operation, action.pageKey)
     }
-    return props.crud.table.items.some((row) =>
-      operationAccess.resolve({
-        operation: action.operation(row),
-        pageKey: valueOf(action.pageKey),
-        row,
-        visible: valueOf(action.visible, row) ?? true
-      }).visible
+    return props.crud.table.items.some(
+      (row) =>
+        operationAccess.resolve({
+          operation: action.operation(row),
+          pageKey: valueOf(action.pageKey),
+          row,
+          visible: valueOf(action.visible, row) ?? true
+        }).visible
     )
   })
 )

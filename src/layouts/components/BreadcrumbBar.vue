@@ -2,15 +2,14 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 
-import { useAccessStore } from '@/stores/access'
+import { navigationMenus } from '@/router/navigation'
 import { findNodePath, nodeNavigationPath } from '@/utils/tree'
 
 const route = useRoute()
-const access = useAccessStore()
 const breadcrumbs = computed(() => {
   const target = route.meta?.activePath || route.path
   const navigationPath = findNodePath(
-    access.menus,
+    navigationMenus,
     (node) => nodeNavigationPath(node) === target
   )
     .filter((node) => !node.meta?.hideInBreadcrumb)

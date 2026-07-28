@@ -80,12 +80,14 @@ async function save() {
   saving.value = true
   try {
     const payload = {
-      code: form.code,
       name: form.name,
       description: form.description,
       sortOrder: form.sortOrder
     }
-    if (!isEdit.value) payload.status = form.status
+    if (!isEdit.value) {
+      payload.code = form.code
+      payload.status = form.status
+    }
     if (isEdit.value) await updateRole(form.id, payload)
     else await createRole(payload)
     ElMessage.success(isEdit.value ? '角色基础信息已保存' : '角色已创建')

@@ -1,232 +1,212 @@
 <script setup>
-import { ElMessageBox } from 'element-plus'
-import { computed, onMounted, ref, watch } from 'vue'
-import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 
-import { getAccount } from '@/api/account'
-import { stopImpersonation } from '@/api/system/users'
-import PageContainer from '@/components/common/PageContainer.vue'
-import { useSessionTransition } from '@/composables/useSessionTransition'
-import { useAuthStore } from '@/stores/auth'
+import {
+  changeEmail,
+  changePassword,
+  changePhone,
+  createApiKey,
+  getAccount,
+  getApiKey,
+  revokeApiKey,
+  sendAccountVerificationCode,
+  updateAccount
+} from '@/api/account'
+import { endSession } from '@/services/session'
 import { useUserStore } from '@/stores/user'
-import AccountPreferences from '@/views/account/components/AccountPreferences.vue'
-import AccountProfile from '@/views/account/components/AccountProfile.vue'
-import AccountApiKeys from '@/views/account/components/AccountApiKeys.vue'
-import AccountMfa from '@/views/account/components/AccountMfa.vue'
-import AccountNotifications from '@/views/account/components/AccountNotifications.vue'
-import AccountSecurity from '@/views/account/components/AccountSecurity.vue'
-import AccountSecurityLogs from '@/views/account/components/AccountSecurityLogs.vue'
-import AccountSessions from '@/views/account/components/AccountSessions.vue'
-import AccountSidebar from '@/views/account/components/AccountSidebar.vue'
 
-defineOptions({ name: 'AccountPage' })
-
-const route = useRoute()
 const router = useRouter()
-const auth = useAuthStore()
-const user = useUserStore()
-const sessionTransition = useSessionTransition(router)
-
-const allSections = [
-  { key: 'profile', label: '个人资料', icon: 'User' },
-  { key: 'security', label: '安全设置', icon: 'Lock' },
-  { key: 'sessions', label: '登录设备', icon: 'Monitor' },
-  { key: 'api-keys', label: 'API 密钥', icon: 'Key' },
-  { key: 'logs', label: '安全日志', icon: 'Tickets' },
-  { key: 'notifications', label: '通知中心', icon: 'Bell' },
-  { key: 'preferences', label: '偏好设置', icon: 'Setting' }
-]
-const sections = computed(() => (user.isImpersonating ? [allSections[0]] : allSections))
-
-const activeSection = ref(normalizeSection(route.params.section))
-const profileLoading = ref(false)
-const profileError = ref(null)
-const sectionDirty = ref(false)
-
-const sectionTitle = computed(
-  () => sections.value.find((section) => section.key === activeSection.value)?.label || '个人中心'
-)
-const isReadOnly = computed(() => user.isImpersonating)
-const profileErrorMessage = computed(
-  () => profileError.value?.message || '个人资料加载失败，请重试'
-)
-
-function normalizeSection(section) {
-  return sections.value.some((item) => item.key === section) ? section : 'profile'
-}
-
-async function exitImpersonation() {
-  await stopImpersonation()
-  const accessToken = await auth.refreshAccessTokenWithoutAuthorization()
-  await sessionTransition.afterTokenSwitch({ accessToken })
-}
-
-async function loadProfile() {
-  profileLoading.value = true
-  profileError.value = null
-  try {
-    user.setProfile(await getAccount())
-  } catch (error) {
-    profileError.value = error
-  } finally {
-    profileLoading.value = false
-  }
-}
-
-async function confirmDiscardChanges() {
-  if (!sectionDirty.value) return true
-
-  try {
-    await ElMessageBox.confirm('当前页面有未保存的修改，确定放弃并继续？', '未保存修改', {
-      type: 'warning',
-      confirmButtonText: '放弃修改',
-      cancelButtonText: '继续编辑'
-    })
-    sectionDirty.value = false
-    return true
-  } catch {
-    return false
-  }
-}
-
-async function requestSection(section) {
-  const next = normalizeSection(section)
-  if (next === activeSection.value || !(await confirmDiscardChanges())) return
-  await router.push({ name: 'AccountPage', params: { section: next } })
-}
-
-function handleProfileUpdated(profile) {
-  user.setProfile(profile)
-}
-
-onBeforeRouteUpdate(async (to) => {
-  const next = normalizeSection(to.params.section)
-  if (next === activeSection.value) return true
-  if (!(await confirmDiscardChanges())) return false
-  activeSection.value = next
-  return true
+const userStore = useUserStore()
+const loading = ref(false)
+const apiKey = ref(null)
+const revealedApiKey = ref('')
+const verification = reactive({ purpose: '', token: '', code: '', value: '' })
+const profile = reactive({
+  name: '',
+  locale: 'zh-CN',
+  email: '',
+  unconfirmedEmail: '',
+  phone: ''
 })
+const password = reactive({ currentPassword: '', password: '', passwordConfirmation: '' })
 
-onBeforeRouteLeave(confirmDiscardChanges)
+function applyProfile(value) {
+  Object.assign(profile, {
+    name: value?.name || '',
+    locale: value?.locale || 'zh-CN',
+    email: value?.email || '',
+    unconfirmedEmail: value?.unconfirmedEmail || '',
+    phone: value?.phone || ''
+  })
+  userStore.setProfile(value)
+}
+
+async function saveProfile() {
+  loading.value = true
+  try {
+    applyProfile(await updateAccount({ name: profile.name, locale: profile.locale }))
+    ElMessage.success('个人资料已更新')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function sendCode(purpose) {
+  verification.purpose = purpose
+  const result = await sendAccountVerificationCode({ purpose })
+  verification.token = result.token
+  ElMessage.success('验证码已发送到当前邮箱')
+}
+
+async function saveVerifiedField() {
+  const payload = {
+    verificationToken: verification.token,
+    verificationCode: verification.code
+  }
+  const value =
+    verification.purpose === 'change_email'
+      ? await changeEmail({ ...payload, email: verification.value })
+      : await changePhone({ ...payload, phone: verification.value })
+  applyProfile(value)
+  const changedEmail = verification.purpose === 'change_email'
+  Object.assign(verification, { purpose: '', token: '', code: '', value: '' })
+  ElMessage.success(changedEmail ? '确认邮件已发送，新邮箱确认后生效' : '账号信息已更新')
+}
+
+async function savePassword() {
+  loading.value = true
+  try {
+    await changePassword(password)
+    Object.assign(password, { currentPassword: '', password: '', passwordConfirmation: '' })
+    ElMessage.success('密码已更新，请重新登录')
+    endSession()
+    await router.replace('/login')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function issueApiKey() {
+  const result = await createApiKey({})
+  apiKey.value = result
+  revealedApiKey.value = result.apiKey
+}
+
+async function removeApiKey() {
+  await ElMessageBox.confirm('撤销后现有 API Key 将立即失效。', '撤销 API Key', {
+    type: 'warning'
+  })
+  await revokeApiKey()
+  apiKey.value = await getApiKey()
+  revealedApiKey.value = ''
+}
 
 onMounted(async () => {
-  if (route.params.section !== activeSection.value) {
-    await router.replace({ name: 'AccountPage', params: { section: activeSection.value } })
-  }
-  await loadProfile()
+  const [account, key] = await Promise.all([getAccount(), getApiKey()])
+  applyProfile(account)
+  apiKey.value = key
 })
-
-watch(
-  () => user.isImpersonating,
-  async (isImpersonating) => {
-    if (isImpersonating && activeSection.value !== 'profile') {
-      activeSection.value = 'profile'
-      await router.replace({ name: 'AccountPage', params: { section: 'profile' } })
-    }
-  }
-)
 </script>
 
 <template>
-  <PageContainer title="个人中心" :description="sectionTitle" :card="false">
-    <div class="account-layout">
-      <AccountSidebar
-        :model-value="activeSection"
-        :sections="sections"
-        :profile="user.profile"
-        :active-role="user.activeRole"
-        :loading="profileLoading && !user.profile"
-        @update:model-value="requestSection"
+  <div class="account-page">
+    <el-card shadow="never">
+      <template #header><strong>个人资料</strong></template>
+      <el-form label-position="top">
+        <el-form-item label="姓名"><el-input v-model="profile.name" /></el-form-item>
+        <el-form-item label="语言">
+          <el-select v-model="profile.locale">
+            <el-option label="简体中文" value="zh-CN" />
+            <el-option label="English" value="en" />
+          </el-select>
+        </el-form-item>
+        <el-button type="primary" :loading="loading" @click="saveProfile">保存</el-button>
+      </el-form>
+    </el-card>
+
+    <el-card shadow="never">
+      <template #header><strong>邮箱与手机号</strong></template>
+      <el-descriptions :column="1" border>
+        <el-descriptions-item label="邮箱">{{ profile.email || '未设置' }}</el-descriptions-item>
+        <el-descriptions-item v-if="profile.unconfirmedEmail" label="待确认邮箱">
+          <el-tag type="warning" effect="light">{{ profile.unconfirmedEmail }}</el-tag>
+        </el-descriptions-item>
+        <el-descriptions-item label="手机号">{{ profile.phone || '未设置' }}</el-descriptions-item>
+      </el-descriptions>
+      <div class="account-page__actions">
+        <el-button @click="sendCode('change_email')">修改邮箱</el-button>
+        <el-button @click="sendCode('change_phone')">修改手机号</el-button>
+      </div>
+      <el-form v-if="verification.purpose" label-position="top">
+        <el-form-item :label="verification.purpose === 'change_email' ? '新邮箱' : '新手机号'">
+          <el-input v-model="verification.value" />
+        </el-form-item>
+        <el-form-item label="当前邮箱收到的验证码">
+          <el-input v-model="verification.code" autocomplete="one-time-code" />
+        </el-form-item>
+        <el-button type="primary" @click="saveVerifiedField">确认修改</el-button>
+      </el-form>
+    </el-card>
+
+    <el-card shadow="never">
+      <template #header><strong>修改密码</strong></template>
+      <el-form label-position="top">
+        <el-form-item label="当前密码">
+          <el-input v-model="password.currentPassword" type="password" show-password />
+        </el-form-item>
+        <el-form-item label="新密码">
+          <el-input v-model="password.password" type="password" show-password />
+        </el-form-item>
+        <el-form-item label="确认新密码">
+          <el-input v-model="password.passwordConfirmation" type="password" show-password />
+        </el-form-item>
+        <el-button type="primary" :loading="loading" @click="savePassword">更新密码</el-button>
+      </el-form>
+    </el-card>
+
+    <el-card shadow="never">
+      <template #header><strong>API Key</strong></template>
+      <el-alert
+        v-if="revealedApiKey"
+        type="warning"
+        :closable="false"
+        title="请立即复制，离开页面后不会再次显示明文"
       />
-
-      <section class="account-panel">
-        <el-alert
-          v-if="isReadOnly"
-          class="account-panel__alert"
-          type="warning"
-          show-icon
-          :closable="false"
-          title="当前处于身份代入会话，账号资料与安全设置已设为只读。"
-        >
-          <el-button link type="warning" @click="exitImpersonation">退出身份代入</el-button>
-        </el-alert>
-        <el-alert
-          v-if="profileError"
-          class="account-panel__alert"
-          type="error"
-          show-icon
-          :closable="false"
-          :title="profileErrorMessage"
-        >
-          <template #default>
-            <el-button link type="primary" :loading="profileLoading" @click="loadProfile">
-              重试
-            </el-button>
-          </template>
-        </el-alert>
-
-        <el-skeleton v-if="profileLoading && !user.profile" animated :rows="8" />
-        <el-empty v-else-if="!user.profile" description="暂无个人资料">
-          <el-button type="primary" :loading="profileLoading" @click="loadProfile"
-            >重新加载</el-button
-          >
-        </el-empty>
-        <template v-else>
-          <AccountProfile
-            v-if="activeSection === 'profile'"
-            :profile="user.profile"
-            :active-role="user.activeRole"
-            :readonly="isReadOnly"
-            @profile-updated="handleProfileUpdated"
-            @change-section="requestSection"
-            @dirty-change="sectionDirty = $event"
-          />
-          <div v-else-if="activeSection === 'security'" class="account-security-stack">
-            <AccountSecurity
-              :profile="user.profile"
-              :readonly="isReadOnly"
-              @profile-updated="handleProfileUpdated"
-              @dirty-change="sectionDirty = $event"
-            />
-            <AccountMfa :readonly="isReadOnly" />
-          </div>
-          <AccountSessions v-else-if="activeSection === 'sessions'" />
-          <AccountApiKeys v-else-if="activeSection === 'api-keys'" :readonly="isReadOnly" />
-          <AccountSecurityLogs v-else-if="activeSection === 'logs'" />
-          <AccountNotifications v-else-if="activeSection === 'notifications'" />
-          <AccountPreferences v-else :readonly="isReadOnly" @dirty-change="sectionDirty = $event" />
-        </template>
-      </section>
-    </div>
-  </PageContainer>
+      <el-input v-if="revealedApiKey" v-model="revealedApiKey" readonly class="account-page__key" />
+      <el-descriptions v-if="apiKey" :column="1" border>
+        <el-descriptions-item label="状态">{{
+          apiKey.active ? '有效' : '未启用'
+        }}</el-descriptions-item>
+        <el-descriptions-item label="前缀">{{ apiKey.prefix || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="到期时间">{{ apiKey.expiresAt || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="最后使用">{{ apiKey.lastUsedAt || '-' }}</el-descriptions-item>
+      </el-descriptions>
+      <div class="account-page__actions">
+        <el-button type="primary" @click="issueApiKey">
+          {{ apiKey?.active ? '轮换 API Key' : '创建 API Key' }}
+        </el-button>
+        <el-button v-if="apiKey?.active" type="danger" plain @click="removeApiKey">撤销</el-button>
+      </div>
+    </el-card>
+  </div>
 </template>
 
 <style scoped>
-.account-layout {
+.account-page {
   display: grid;
-  gap: var(--space-4);
+  max-width: 840px;
+  gap: 16px;
 }
 
-.account-panel {
-  min-width: 0;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
-  padding: var(--space-6);
-  background: var(--card-bg);
+.account-page__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
 }
 
-.account-panel__alert {
-  margin-bottom: 16px;
-}
-
-.account-security-stack {
-  display: grid;
-  gap: 28px;
-}
-
-@media (max-width: 767px) {
-  .account-panel {
-    padding: var(--space-4);
-  }
+.account-page__key {
+  margin: 12px 0;
 }
 </style>

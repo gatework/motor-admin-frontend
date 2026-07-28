@@ -14,6 +14,14 @@ export default {
     english: 'English',
     noData: 'No data'
   },
+  session: {
+    expiringTitle: 'Session expiring',
+    expiringMessage: 'Your session expires in about {minutes} minutes. Continue signing in?',
+    continue: 'Continue session',
+    signOutLater: 'Not now',
+    refreshed: 'Session renewed',
+    missingRefreshedToken: 'The server did not return a renewed session token'
+  },
   routes: {
     systemMonitor: 'Runtime monitoring',
     requestLogs: 'Request logs',

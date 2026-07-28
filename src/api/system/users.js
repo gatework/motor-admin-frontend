@@ -12,12 +12,20 @@ export function getUserFilterOptions(options = {}) {
   return request.get('/system/users/filter_options', options)
 }
 
-export function getUserAssignmentOptions(params, options = {}) {
+export function getUserAssignmentOptions(params = {}, options = {}) {
   return request.get('/system/users/assignment_options', { ...options, params })
 }
 
 export function createUser(data) {
   return request.post('/system/users', data)
+}
+
+export function inviteUser(data) {
+  return request.post('/system/users/invite', data)
+}
+
+export function resendUserInvitation(id) {
+  return request.post(`/system/users/${id}/invitation`)
 }
 
 export function updateUser(id, data) {
@@ -40,29 +48,22 @@ export function unlockUser(id) {
   return request.patch(`/system/users/${id}/unlock`)
 }
 
-export function resetUserPassword(id, password, passwordConfirmation) {
-  return request.post(`/system/users/${id}/reset_password`, {
-    password,
-    passwordConfirmation
-  })
+export function resetUserPassword(id) {
+  return request.post(`/system/users/${id}/reset_password`)
 }
 
 export function assignUserRoles(id, roleIds) {
   return request.put(`/system/users/${id}/roles`, { roleIds })
 }
 
-export function startImpersonation(id) {
-  return request.post(`/system/users/${id}/impersonation`)
+export function revokeUserApiKey(id) {
+  return request.delete(`/system/users/${id}/api_key`)
 }
 
-export function stopImpersonation() {
-  return request.delete('/system/impersonation')
+export function listOnlineUsers(params) {
+  return request.get('/system/users/online', { params })
 }
 
-export function exportUsers(params) {
-  return request.post(
-    '/system/users/export',
-    { params },
-    { rawResponse: true, responseType: 'blob' }
-  )
+export function revokeUserSession(id) {
+  return request.delete(`/system/users/${id}/session`)
 }

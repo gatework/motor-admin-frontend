@@ -3,15 +3,28 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 
 import PageContainer from '@/components/common/PageContainer.vue'
+import { useAccessStore } from '@/stores/access'
 
 defineOptions({ name: 'ExternalIframePage' })
 
 const route = useRoute()
-const source = computed(() => route.meta.externalUrl || '')
+const access = useAccessStore()
+
+function findMenu(nodes, key) {
+  for (const node of nodes || []) {
+    if (node.key === key) return node
+    const child = findMenu(node.children, key)
+    if (child) return child
+  }
+  return null
+}
+
+const menu = computed(() => findMenu(access.menus, String(route.params.menuKey || '')))
+const source = computed(() => menu.value?.path || '')
 </script>
 
 <template>
-  <PageContainer :title="route.meta.title || '内嵌页面'" :card="false">
+  <PageContainer :title="menu?.meta?.title || menu?.name || '内嵌页面'" :card="false">
     <el-alert
       v-if="!source"
       type="error"
@@ -22,7 +35,7 @@ const source = computed(() => route.meta.externalUrl || '')
       v-else
       class="external-iframe"
       :src="source"
-      :title="route.meta.title || '内嵌页面'"
+      :title="menu?.meta?.title || menu?.name || '内嵌页面'"
       sandbox="allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-scripts"
       referrerpolicy="strict-origin-when-cross-origin"
     />

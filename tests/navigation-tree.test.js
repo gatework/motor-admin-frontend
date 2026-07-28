@@ -26,7 +26,7 @@ describe('navigation tree projection', () => {
         name: '系统管理',
         children: [
           {
-            key: 'system:user',
+            key: 'system.user',
             type: 'page',
             name: '用户管理',
             path: '/system/user'

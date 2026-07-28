@@ -1,19 +1,18 @@
 <script setup>
 import { ElMessage } from 'element-plus'
 import { onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
-import { consumePasswordReset, validatePasswordReset } from '@/api/auth'
+import { consumePasswordReset } from '@/api/auth'
 import PublicAccountShell from '@/components/auth/PublicAccountShell.vue'
 import PublicPasswordFields from '@/components/auth/PublicPasswordFields.vue'
 import { publicPasswordRules } from '@/components/auth/passwordFields'
 import { usePasswordPolicy } from '@/composables/usePasswordPolicy'
 
+const route = useRoute()
 const router = useRouter()
 const formRef = ref()
 const token = ref('')
-const checking = ref(true)
-const valid = ref(false)
 const loading = ref(false)
 const completed = ref(false)
 const { hint, validator: passwordValidator } = usePasswordPolicy()
@@ -24,7 +23,11 @@ async function submit() {
   await formRef.value.validate()
   loading.value = true
   try {
-    await consumePasswordReset({ token: token.value, ...form })
+    await consumePasswordReset({
+      reset_password_token: token.value,
+      password: form.password,
+      password_confirmation: form.passwordConfirmation
+    })
     completed.value = true
     ElMessage.success('密码已重置，请重新登录')
   } finally {
@@ -32,33 +35,27 @@ async function submit() {
   }
 }
 
-onMounted(async () => {
-  const params = new URLSearchParams(window.location.hash.replace(/^#/, ''))
-  token.value = params.get('token') || ''
-  window.history.replaceState({}, document.title, '/reset-password')
-  try {
-    valid.value = token.value ? Boolean((await validatePasswordReset(token.value))?.valid) : false
-  } finally {
-    checking.value = false
-  }
+onMounted(() => {
+  token.value = String(route.query.reset_password_token || route.query.token || '')
 })
 </script>
 
 <template>
-  <PublicAccountShell title="重置密码" description="设置新密码后，现有会话会退出，API 密钥会被冻结">
-    <el-skeleton v-if="checking" animated :rows="4" />
-    <el-result v-else-if="completed" icon="success" title="密码重置成功"
-      ><template #extra
-        ><el-button type="primary" @click="router.replace('/login')">前往登录</el-button></template
-      ></el-result
-    >
-    <el-result v-else-if="!valid" icon="error" title="重置链接无效或已过期"
-      ><template #extra
-        ><el-button type="primary" @click="router.replace('/forgot-password')"
-          >重新申请</el-button
-        ></template
-      ></el-result
-    >
+  <PublicAccountShell
+    title="设置一个新密码"
+    description="Devise 会校验重置令牌的有效期和一次性状态，成功后所有旧 JWT 会话立即失效。"
+    eyebrow="RESET PASSWORD"
+  >
+    <el-result v-if="completed" icon="success" title="密码重置成功">
+      <template #extra>
+        <el-button type="primary" @click="router.replace('/login')">前往登录</el-button>
+      </template>
+    </el-result>
+    <el-result v-else-if="!token" icon="error" title="缺少密码重置令牌">
+      <template #extra>
+        <el-button type="primary" @click="router.replace('/forgot-password')">重新申请</el-button>
+      </template>
+    </el-result>
     <el-form
       v-else
       ref="formRef"
@@ -67,6 +64,13 @@ onMounted(async () => {
       label-position="top"
       @keyup.enter="submit"
     >
+      <el-alert
+        title="密码更新后需要重新登录"
+        description="为了保护账号，当前设备和其他设备上的旧会话都会结束。"
+        type="warning"
+        :closable="false"
+        show-icon
+      />
       <PublicPasswordFields
         v-model:password="form.password"
         v-model:confirmation="form.passwordConfirmation"
@@ -80,14 +84,22 @@ onMounted(async () => {
         class="public-form__submit"
         :loading="loading"
         @click="submit"
-        >确认重置</el-button
       >
+        确认重置
+      </el-button>
     </el-form>
+    <template #footer> 不再需要重置？<router-link to="/login">返回登录</router-link> </template>
   </PublicAccountShell>
 </template>
 
 <style scoped>
 .public-form__submit {
   width: 100%;
+  min-height: 46px;
+  margin-top: 6px;
+}
+
+:deep(.el-alert) {
+  margin-bottom: 22px;
 }
 </style>
